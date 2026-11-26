@@ -293,6 +293,22 @@ def main():
     check("CHAT-02 실행 중 적어 둔 다음 요청이 자동으로 이어서 큐에 들어감", t["status"] == "queued" and t["pending"]["message_id"] == "msg-next" and t["next_messages"] == [])
     run_until_idle(r, tid)
 
+    # 앞 단계가 실패하면 받아 둔 다음 요청을 자동으로 시작하지 않는다 (GPT 검수 실패 → 맞대기로 넘어가던 문제)
+    def q_next2(th):
+        th["message_count"] += 1
+        th.setdefault("_new_messages", []).append({"message_id": "msg-next2", "seq": th["message_count"], "role": "owner", "member_id": None, "kind": "chat", "text": "맞대기", "at": "now"})
+        th["next_messages"] = [{"message_id": "msg-next2", "mode": "discuss"}]
+        return True
+    r.ledger.thread_mutate(tid, q_next2)
+    os.environ["FAKE_FAIL"] = "1"
+    send(r, tid, "검수", mode="discuss")
+    r.check_chat(r.ledger.read())
+    while r.chat: time.sleep(0.2); r.check_chat(r.ledger.read())
+    del os.environ["FAKE_FAIL"]
+    t = r.ledger.thread_read(tid)
+    check("앞 단계 실패 시 다음 요청을 멈춰 둠 (자동으로 넘어가지 않음)", t["status"] == "idle" and t.get("next_messages_paused") is True and len(t["next_messages"]) == 1)
+    r.ledger.thread_mutate(tid, lambda th: (th.update({"next_messages": [], "next_messages_paused": False}), True)[-1])
+
     # 원격 공유 (share) → remote_sync_status pushed
     r.ledger.thread_mutate(tid, lambda th: (th.update({"pending": {"turn_id": "t", "member_id": "m-claude", "mode": "share", "message_id": None, "requested_at": "now"}, "status": "queued"}), True)[-1])
     r.check_chat(r.ledger.read())

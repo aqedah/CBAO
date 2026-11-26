@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { href, navigate, useRoute } from '../../app/router';
 import { useStoreState } from '../../store/workspaceStore';
-import { useThreads, useThreadMessages, createThread, sendOwnerMessage, requestReview, requestPublish, requestCheckpoint, requestShare, setAutoReview, cancelPending, recordDecision, dropNextMessage, renameThread, loadDiff } from '../../store/threadStore';
+import { useThreads, useThreadMessages, createThread, sendOwnerMessage, requestReview, requestPublish, requestCheckpoint, requestShare, setAutoReview, cancelPending, recordDecision, dropNextMessage, resumeNext, renameThread, loadDiff } from '../../store/threadStore';
 import { Badge, formatAge, formatTime, useServerNow } from '../../shared/ui';
 import type { ChatMessage, Thread, Review, Checkpoint, CheckpointDiff } from '../../domain/chat';
 import { MAX_FIX_ROUNDS, MODE_LABEL, VERDICT_LABEL, newId, reviewIsCurrent } from '../../domain/chat';
@@ -127,7 +127,7 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
         {msg && <div className="notice" role="status">{msg}</div>}
         {thread?.needs_owner && thread.status === 'idle' && <OwnerDecision thread={thread} busy={busy} act={act} />}
         {thread && (thread.next_messages?.length ?? 0) > 0 && (
-          <div className="notice info">실행이 끝나면 이어서 보낼 요청 {thread.next_messages!.length}개 {thread.next_messages!.map(n => <button key={n.message_id} type="button" className="btn small" style={{ marginLeft: 6 }} disabled={busy} onClick={() => void act(() => dropNextMessage(thread.thread_id, n.message_id), '지웠습니다.')}>{MODE_LABEL[n.mode]} 요청 지우기</button>)}</div>
+          <div className="notice info">{thread.next_messages_paused ? `앞 단계 실패로 멈춘 요청 ${thread.next_messages!.length}개` : `실행이 끝나면 이어서 보낼 요청 ${thread.next_messages!.length}개`} {thread.next_messages_paused && thread.status === 'idle' && <button type="button" className="btn small primary" disabled={busy} onClick={() => void act(() => resumeNext(thread.thread_id), '이어서 시작했습니다.')}>멈춘 요청 이어서 시작</button>} {thread.next_messages!.map(n => <button key={n.message_id} type="button" className="btn small" style={{ marginLeft: 6 }} disabled={busy} onClick={() => void act(() => dropNextMessage(thread.thread_id, n.message_id), '지웠습니다.')}>{memberName(n.member_id ?? thread.member_id)}·{MODE_LABEL[n.mode]} 요청 지우기</button>)}</div>
         )}
         {thread && thread.last_publish && (
           <div className={`notice ${thread.last_publish.status === 'failed' ? 'error' : 'info'}`}>

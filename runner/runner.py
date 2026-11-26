@@ -43,7 +43,7 @@ RUNS_DIR = BASE / "runs"
 PROJECTS_DIR = BASE / "projects"
 WORKTREES_DIR = BASE / "worktrees"
 ACTIVE_RUN = {"queued", "leased", "starting", "running", "waiting_input", "stopping"}
-VERSION = "0.8.5"
+VERSION = "0.8.6"
 
 
 def now_iso() -> str:
@@ -453,10 +453,9 @@ def build_command(tool_key: str, tool_path: str, read_only: bool = False, resume
             cmd += ["--resume", resume]
         return cmd
     if tool_key == "codex":
-        base = [tool_path, "exec"]
-        if resume:
-            base += ["resume", resume]
-        return base + ["--json", "--sandbox", "read-only" if read_only else "workspace-write", "-"]
+        # 'codex exec resume' 은 --sandbox 를 받지 않는다(실측: exit 2). 읽기 전용을 보장할 수 없으니
+        # Codex 는 이어가기를 쓰지 않고 매번 새 세션 + 대화 전달로 돈다. (resume 인자는 무시)
+        return [tool_path, "exec", "--json", "--sandbox", "read-only" if read_only else "workspace-write", "-"]
     if tool_key == "gemini":
         # 프롬프트는 stdin 으로 전달. 파일 수정은 자동 승인, 셸 명령은 비대화형이라 거부됨.
         fmt = "stream-json" if _gemini_supports(tool_path, "stream-json") else "json"
@@ -1183,7 +1182,7 @@ class Runner:
             m = self.ledger.thread_message(thread_id, pend["message_id"]) if int(t.get("schema_version", 1)) >= 2 else next((x for x in t.get("messages", []) if x.get("message_id") == pend["message_id"]), None)
             owner_text = str(m.get("text", "")) if m else ""
         sessions = t.get("sessions") or {}
-        resume = sessions.get(tool_key) if tool_key in ("claude", "codex") and mode != "review" else None
+        resume = sessions.get(tool_key) if tool_key == "claude" and mode != "review" else None
         ctx = t.get("context") or {}
         delivered = int((ctx.get("delivered") or {}).get(tool_key, 0))
         capsule = v2.context_capsule(t, delivered, proj) if (resume and int(ctx.get("version", 0)) > delivered) else ""
@@ -1392,9 +1391,14 @@ class Runner:
         elif mode == "review" and review and review["verdict"] == "pass":
             t["fix_rounds"] = 0
             t["needs_owner"] = None
-        # 자동 흐름이 더 없으면, 소유자가 실행 중에 적어 둔 다음 요청을 시작한다
+        # 자동 흐름이 더 없으면, 소유자가 실행 중에 적어 둔 다음 요청을 시작한다.
+        # 단, 방금 단계가 실패했으면 멈춘다 (다음 단계가 앞 결과를 전제로 하므로 — 예: GPT 검수 실패 뒤 맞대기)
         nxt = t.get("next_messages") or []
-        if t.get("status") == "idle" and nxt:
+        if t.get("status") == "idle" and nxt and not ok:
+            t["next_messages_paused"] = True
+            self._thread_msg(t, "system", "question", f"앞 단계가 실패해서, 받아 둔 다음 요청 {len(nxt)}개를 멈춰 두었습니다. 실패한 것을 다시 보내거나, '멈춘 요청 이어서 시작'을 누르세요.")
+            return
+        if t.get("status") == "idle" and nxt and not t.get("next_messages_paused"):
             m = nxt.pop(0)
             t["next_messages"] = nxt
             t["pending"] = {"turn_id": f"turn-{uuid.uuid4().hex[:10]}", "member_id": m.get("member_id") or t.get("member_id"), "mode": m.get("mode", "chat"), "message_id": m.get("message_id"), "requested_at": now}

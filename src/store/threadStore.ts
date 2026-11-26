@@ -213,6 +213,20 @@ export async function cancelPending(threadId: string) {
     if (t.status === 'queued') tx.set(ref, clean({ ...t, status: 'idle', pending: null, updated_at: nowIso() }));
   });
 }
+/** 앞 단계 실패로 멈춘 다음 요청을 이어서 시작한다. */
+export async function resumeNext(threadId: string) {
+  const { f, db, ref } = await threadRef(threadId);
+  await f.runTransaction(db, async tx => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const t = snap.data() as Thread & { next_messages_paused?: boolean };
+    const nxt = [...(t.next_messages ?? [])];
+    if (t.status !== 'idle') throw new CommandError('지금 실행 중입니다.', 'conflict');
+    const m = nxt.shift();
+    if (!m) { tx.set(ref, clean({ ...t, next_messages_paused: false, updated_at: nowIso() })); return; }
+    const pending: PendingTurn = { turn_id: newId('turn'), member_id: m.member_id ?? t.member_id, mode: m.mode, message_id: m.message_id, requested_at: nowIso() };
+    tx.set(ref, clean({ ...t, next_messages: nxt, next_messages_paused: false, status: 'queued', pending, updated_at: nowIso() }));
+  });
+}
 export async function dropNextMessage(threadId: string, messageId: string) {
   const { f, db, ref } = await threadRef(threadId);
   await f.runTransaction(db, async tx => {

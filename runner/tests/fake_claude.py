@@ -17,6 +17,8 @@ def emit(obj):
 
 sid = "sess-resume-1" if "--resume" in args else "sess-new-" + str(abs(hash(prompt)) % 10000)
 emit({"type": "system", "subtype": "init", "session_id": sid})
+if os.environ.get("FAKE_FAIL"):
+    sys.stderr.write("error: unexpected argument\n"); sys.exit(2)
 allowed = args[args.index("--allowedTools") + 1] if "--allowedTools" in args else ""
 can_write = "Edit" in allowed.split(",")
 

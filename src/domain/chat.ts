@@ -88,6 +88,7 @@ export interface Thread {
   last_message?: { kind: ChatKind; role: ChatRole; text: string; at: string } | null;
   /** 실행 중에 받아 둔 다음 요청 (CHAT-02) */
   next_messages?: Array<{ message_id: string; mode: TurnMode; member_id?: string }>;
+  next_messages_paused?: boolean;
   /** 구현 턴이 끝나면 상대 팀원에게 자동으로 읽기 전용 검토 → 지적이 있으면 수정 → 재검토 (최대 2회) */
   auto_review_member_id: string | null;
   auto_review_done?: boolean;
