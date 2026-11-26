@@ -39,10 +39,17 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
   const managedMembers = useMemo(() => (ws?.members ?? []).filter(m => MANAGED.has(m.execution_mode)), [ws]);
   const device = ws?.devices.find(d => d.connection_state === 'healthy');
 
+  // 대화방을 '바꿀 때만' 상대를 그 방의 마지막 상대로 맞춘다.
+  // (예전엔 장부가 갱신될 때마다 되돌려서, Codex 를 골라도 보내기 전에 Claude 로 돌아가는 버그가 있었다)
+  const threadKey = thread?.thread_id ?? null;
+  const threadProject = thread?.project_id ?? null;
+  const threadMember = thread?.member_id ?? null;
   useEffect(() => {
-    if (thread) { setProjectId(thread.project_id); setMemberId(thread.member_id); }
-    else if (!memberId && managedMembers[0]) setMemberId(managedMembers[0].member_id);
-  }, [thread, managedMembers, memberId]);
+    if (threadKey) { if (threadProject) setProjectId(threadProject); if (threadMember) setMemberId(threadMember); }
+  }, [threadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!threadKey && !memberId && managedMembers[0]) setMemberId(managedMembers[0].member_id);
+  }, [threadKey, managedMembers, memberId]);
   useEffect(() => {
     if (!thread && !projectId && ws && ws.projects.filter(p => !p.archived).length === 1) setProjectId(ws.projects.filter(p => !p.archived)[0].project_id);
   }, [thread, projectId, ws]);
