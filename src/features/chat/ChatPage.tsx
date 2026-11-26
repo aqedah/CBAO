@@ -143,7 +143,7 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
               <button type="button" className={`btn small ${sendMode === 'chat' ? 'primary' : ''}`} role="radio" aria-checked={sendMode === 'chat'} onClick={() => setSendMode('chat')} title="프로젝트 파일을 고쳐도 됩니다. 끝나면 자동 저장되고, 다른 AI 가 자동으로 검토합니다.">고쳐 주기</button>
             </div>
           </div>
-          <textarea value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey} rows={3}
+          <textarea value={text} onChange={e => { setText(e.target.value); const el = e.target; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.6))}px`; }} onKeyDown={onKey} rows={8}
             placeholder={thread ? (sendMode === 'discuss' ? `${memberName(memberId)}에게 물어보기… (Enter 전송 · Shift+Enter 줄바꿈)` : `${memberName(memberId)}에게 고칠 것 지시… (Enter 전송)`) : '첫 메시지를 적으세요. 예: 지도에 니느웨가 왜 뜨는지 원인을 찾아 설명해 줘'} />
           <div className="row wrap">
             <button className="btn primary" type="submit" disabled={busy || !text.trim() || !memberId || !projectId}>{running ? '다음 요청으로 저장' : sendMode === 'discuss' ? '보내기 (물어보기)' : '보내기 (고쳐 주기)'}</button>

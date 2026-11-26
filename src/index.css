@@ -161,7 +161,7 @@ form.stack textarea { min-height: 80px; }
 .bubble-head { font-size: .8rem; margin-bottom: 2px; }
 .chat-input { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .chat-input select { min-height: 36px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
-.chat-input textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; }
+.chat-input textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; min-height: 180px; max-height: 60vh; line-height: 1.5; }
 @media (max-width: 900px) { .chat-layout { grid-template-columns: 1fr; } .chat-messages { max-height: 50vh; } .bubble { max-width: 100%; } }
 
 /* ---- V2 대화방 ---- */

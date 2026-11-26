@@ -43,7 +43,7 @@ RUNS_DIR = BASE / "runs"
 PROJECTS_DIR = BASE / "projects"
 WORKTREES_DIR = BASE / "worktrees"
 ACTIVE_RUN = {"queued", "leased", "starting", "running", "waiting_input", "stopping"}
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 
 
 def now_iso() -> str:
@@ -1243,6 +1243,12 @@ class Runner:
             result = f"실행이 정상 종료되지 않았습니다 (exit={rp.exit_code}{', 시간 초과' if timed_out else ''}{', 중지됨' if cancelled else ''}). 로그: {rp.log_path}"
             if c.get("resume_used"):
                 result += "\n(이전 대화 이어가기에 실패했을 수 있습니다. 다시 보내면 새 대화로 시작합니다.)"
+        low = (result + " " + " ".join(rp.progress[-5:])).lower()
+        if not ok and any(k in low for k in ("failed to authenticate", "oauth", "not logged in", "please log in", "login required", "unauthorized", "401")):
+            how = {"claude": "PowerShell 을 열고 claude 를 실행한 뒤 /login 으로 다시 로그인하세요.",
+                   "codex": "PowerShell 을 열고 codex login 을 실행해 다시 로그인하세요.",
+                   "gemini": "PowerShell 을 열고 gemini 를 실행해 다시 로그인하세요."}.get(c["tool_key"], "해당 도구에 다시 로그인하세요.")
+            result += f"\n\n**{c['tool_key']} 로그인이 만료되었습니다.** {how} 로그인한 뒤 같은 메시지를 다시 보내면 됩니다. (심부름꾼은 다시 켤 필요 없습니다)"
         mode, member_id, thread_id, wt = c["mode"], c["member_id"], c["thread_id"], c.get("wt")
         # 실행 모드: 바뀐 파일을 명시 목록으로 체크포인트
         cp_sha = None; cp_paths: list = []; cp_note = ""; cp_skipped: list = []
