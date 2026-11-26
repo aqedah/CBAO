@@ -3,7 +3,7 @@
  * 화면은 Runner 가 장부에 쓴 사실만 보여 준다: 체크포인트(SHA), 검토 판정(JSON 계약), 동기화 상태, 맥락 버전.
  * 반영은 소유자 버튼으로만. 체크포인트 저장 / 원격 공유 / 반영 / 배포 확인은 서로 다른 상태다.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { href, navigate, useRoute } from '../../app/router';
 import { useStoreState } from '../../store/workspaceStore';
 import { useThreads, useThreadMessages, createThread, sendOwnerMessage, requestReview, requestPublish, requestCheckpoint, requestShare, setAutoReview, cancelPending, recordDecision, dropNextMessage, renameThread, loadDiff } from '../../store/threadStore';
@@ -30,7 +30,8 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
   const [sendMode, setSendMode] = useState<SendMode>('discuss');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpenRaw] = useState(() => { try { return localStorage.getItem('ai-office.chat-panel') === '1'; } catch { return false; } });
+  const setPanelOpen = (f: (o: boolean) => boolean) => setPanelOpenRaw(o => { const n = f(o); try { localStorage.setItem('ai-office.chat-panel', n ? '1' : '0'); } catch { /* ignore */ } return n; });
   const now = useServerNow();
 
   const thread = useMemo(() => threads.find(t => t.thread_id === threadId) ?? null, [threads, threadId]);
@@ -66,7 +67,7 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
     const clientId = newId('msg');
     try {
       let id = thread?.thread_id ?? null;
-      if (!id) { id = await createThread(projectId, memberId, text.trim().slice(0, 60)); navigate(`/chat/${id}`); }
+      if (!id) { const rv = managedMembers.find(m => m.member_id !== memberId && /codex/i.test(`${m.member_id} ${m.tool_label}`)) ?? managedMembers.find(m => m.member_id !== memberId); id = await createThread(projectId, memberId, text.trim().slice(0, 60), rv?.member_id ?? null); navigate(`/chat/${id}`); }
       const r = await sendOwnerMessage(id, memberId, text.trim(), sendMode, clientId);
       setText('');
       setMsg(r === 'saved_for_next' ? '저장했습니다. 지금 실행이 끝나면 다음 요청으로 이어서 보냅니다 (실행 중 끼어들기는 이 도구에서 지원되지 않음).' : null);
@@ -113,7 +114,7 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
             <p className="meta">프로젝트와 상대를 고르고 첫 메시지를 보내면 대화방이 열립니다. 기본은 <strong>논의</strong>(파일을 쓰지 않음)이고, 구현을 시키려면 <strong>승인 범위 실행</strong>으로 바꿔 보냅니다. 상대는 PC 에 연결된 팀원(Claude·Codex·Gemini CLI)만 고를 수 있습니다. GPT 는 API 어댑터가 아직 없어 '외부 작업(수동 보고)'입니다.</p>
           </div>
         ) : (
-          <ThreadHead thread={thread} project={project} memberName={memberName} busy={busy} act={act} onTogglePanel={() => setPanelOpen(o => !o)} panelOpen={panelOpen} deviceLive={!!device} />
+          <><ThreadHead thread={thread} project={project} memberName={memberName} busy={busy} act={act} onTogglePanel={() => setPanelOpen(o => !o)} panelOpen={panelOpen} deviceLive={!!device} /><QuickBar thread={thread} project={project} memberName={memberName} busy={busy} act={act} /></>
         )}
         <MessageList thread={thread} messages={messages.messages} loaded={messages.loaded} hasMore={messages.hasMore} legacy={messages.legacy} loadMore={messages.loadMore} memberName={memberName} headSha={headSha} />
         {msg && <div className="notice" role="status">{msg}</div>}
@@ -138,33 +139,20 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
               {managedMembers.map(m => <option key={m.member_id} value={m.member_id}>{m.display_name} · {m.tool_label}</option>)}
             </select>
             <div className="seg" role="radiogroup" aria-label="대화 모드">
-              <button type="button" className={`btn small ${sendMode === 'discuss' ? 'primary' : ''}`} role="radio" aria-checked={sendMode === 'discuss'} onClick={() => setSendMode('discuss')} title="읽기·분석·제안만. 파일을 쓰지 않습니다.">논의</button>
-              <button type="button" className={`btn small ${sendMode === 'chat' ? 'primary' : ''}`} role="radio" aria-checked={sendMode === 'chat'} onClick={() => setSendMode('chat')} title="이 폴더 안 파일 수정·검사 명령을 허용합니다. 끝나면 체크포인트가 남습니다.">승인 범위 실행</button>
+              <button type="button" className={`btn small ${sendMode === 'discuss' ? 'primary' : ''}`} role="radio" aria-checked={sendMode === 'discuss'} onClick={() => setSendMode('discuss')} title="읽고 답만 합니다. 파일을 고치지 않습니다.">물어보기</button>
+              <button type="button" className={`btn small ${sendMode === 'chat' ? 'primary' : ''}`} role="radio" aria-checked={sendMode === 'chat'} onClick={() => setSendMode('chat')} title="프로젝트 파일을 고쳐도 됩니다. 끝나면 자동 저장되고, 다른 AI 가 자동으로 검토합니다.">고쳐 주기</button>
             </div>
-            {thread && (
-              <label className="meta row" title="실행 턴이 끝나면 상대에게 고정 버전 검토를 자동 요청. 지적이 있으면 수정 → 재검토 (최대 2회)">
-                자동 검토
-                <select value={thread.auto_review_member_id ?? ''} onChange={e => void act(() => setAutoReview(thread.thread_id, e.target.value || null), '자동 검토 설정을 바꿨습니다.')} aria-label="자동 검토 팀원">
-                  <option value="">끄기</option>
-                  {others.map(m => <option key={m.member_id} value={m.member_id}>{m.display_name}</option>)}
-                </select>
-              </label>
-            )}
           </div>
           <textarea value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey} rows={3}
-            placeholder={thread ? (sendMode === 'discuss' ? `${memberName(memberId)}와 논의… (Enter 전송 · Shift+Enter 줄바꿈)` : `${memberName(memberId)}에게 실행 지시… (Enter 전송)`) : '첫 메시지를 적으세요. 예: 지도에 니느웨가 왜 뜨는지 원인을 찾아 설명해 줘'} />
+            placeholder={thread ? (sendMode === 'discuss' ? `${memberName(memberId)}에게 물어보기… (Enter 전송 · Shift+Enter 줄바꿈)` : `${memberName(memberId)}에게 고칠 것 지시… (Enter 전송)`) : '첫 메시지를 적으세요. 예: 지도에 니느웨가 왜 뜨는지 원인을 찾아 설명해 줘'} />
           <div className="row wrap">
-            <button className="btn primary" type="submit" disabled={busy || !text.trim() || !memberId || !projectId}>{running ? '다음 요청으로 저장' : sendMode === 'discuss' ? '논의 보내기' : '실행 보내기'}</button>
+            <button className="btn primary" type="submit" disabled={busy || !text.trim() || !memberId || !projectId}>{running ? '다음 요청으로 저장' : sendMode === 'discuss' ? '보내기 (물어보기)' : '보내기 (고쳐 주기)'}</button>
             {!projectId && <span className="dim-note">먼저 프로젝트를 고르세요</span>}
             {projectId && !memberId && <span className="dim-note">PC에 연결된 팀원이 없습니다 (심부름꾼 확인)</span>}
-            {thread && !running && others.map(m => (
-              <button key={m.member_id} type="button" className="btn" disabled={busy || !headSha} title={headSha ? `현재 버전 ${headSha.slice(0, 10)} 을 고정해서 검토` : '체크포인트가 있어야 검토할 수 있습니다'} onClick={() => void act(() => requestReview(thread.thread_id, m.member_id, headSha, lastBase(thread)), `${m.display_name}에게 검토를 요청했습니다.`)}>{m.display_name}에게 검토 요청</button>
-            ))}
           </div>
-          <PolicyLine device={device} />
         </form>
       </section>
-      {thread && panelOpen && <ContextPanel thread={thread} project={project} device={device} memberName={memberName} busy={busy} act={act} now={now} />}
+      {thread && panelOpen && <ContextPanel thread={thread} project={project} device={device} memberName={memberName} busy={busy} act={act} now={now} reviewers={others.map(m => ({ id: m.member_id, name: m.display_name }))} />}
     </div>
   );
 }
@@ -179,22 +167,44 @@ function ThreadHead({ thread, project, memberName, busy, act, onTogglePanel, pan
   const dirty = (sync?.dirty_paths?.length ?? 0) > 0;
   const cps = thread.checkpoints ?? [];
   const last = cps[cps.length - 1];
-  const saved = last ? (last.remote_sync_status === 'pushed' && sync?.remote !== 'ahead' ? '다른 PC 에서도 이어갈 수 있음' : '이 PC 에 저장됨') : '저장된 버전 없음';
+  void dirty; void last;
   const rename = () => { const t = window.prompt('대화방 제목 (가지 이름 office/… 은 바뀌지 않습니다)', thread.title); if (t && t.trim() && t.trim() !== thread.title) void act(() => renameThread(thread.thread_id, t), '제목을 바꿨습니다.'); };
   return (
     <div className="chat-head row wrap">
       <strong>{thread.title}</strong><button type="button" className="btn small" onClick={rename} title="제목 바꾸기" aria-label="제목 바꾸기">✎</button>
-      <span className="meta">{project?.name ?? thread.project_id}{project?.repo_reference ? ` · ${project.repo_reference}` : ''}{sync?.branch ? ` · ${sync.branch}` : ''}</span>
-      <Badge tone={dirty ? 'attention' : last ? 'active' : 'muted'}>{dirty ? `앱에서 수정됨 · 아직 커밋 안 됨 (${sync!.dirty_paths.length})` : saved}</Badge>
+      <span className="meta">{project?.name ?? thread.project_id}</span>
       {sync?.app_writing && <Badge tone="attention">앱에서 작업 중 · 논의만</Badge>}
       <span className="spacer" />
       {thread.status === 'running' && <Badge tone="active">{memberName(thread.pending?.member_id ?? thread.member_id)} {MODE_LABEL[thread.pending?.mode ?? 'chat']} 중</Badge>}
       {thread.status === 'running' && !deviceLive && <Badge tone="attention" title="심부름꾼이 꺼진 사이 끊긴 턴입니다. 심부름꾼을 켜면 '끊김'으로 정리되고 다시 보낼 수 있습니다.">심부름꾼 연결 없음 · 끊겼을 수 있음</Badge>}
       {thread.status === 'queued' && <><Badge tone="attention">{MODE_LABEL[thread.pending?.mode ?? 'chat']} · Runner 대기</Badge><button type="button" className="btn small" disabled={busy} onClick={() => void act(() => cancelPending(thread.thread_id), '취소했습니다.')}>취소</button></>}
-      <a className="btn small" href={href(`/tasks/${thread.thread_id}`)}>작업 카드</a>
-      <button type="button" className="btn small" onClick={onTogglePanel}>{panelOpen ? '맥락 닫기' : '맥락 열기'}</button>
+      <button type="button" className="btn small" onClick={onTogglePanel}>{panelOpen ? '자세히 닫기' : '자세히'}</button>
     </div>
   );
+}
+
+/** 대화방 위 한 줄: 지금 상태와 '다음에 누를 것' 하나만. 나머지는 '자세히'. */
+function QuickBar({ thread, project, memberName, busy, act }: { thread: Thread; project?: Project; memberName: NameFn; busy: boolean; act: Act }) {
+  const sync = thread.sync; const head = sync?.head_sha ?? null;
+  const dirty = (sync?.dirty_paths?.length ?? 0) > 0;
+  const cps = thread.checkpoints ?? [];
+  const cur = (thread.reviews ?? []).filter(r => reviewIsCurrent(r, head)).slice(-1)[0];
+  const published = !!thread.accepted_checkpoint_id && thread.accepted_checkpoint_id === thread.working_checkpoint_id && thread.last_publish?.status === 'pushed';
+  const idle = thread.status === 'idle';
+  const work = project?.work_branch || 'main';
+  const deploy = project?.deploy_dir ? (project.deploy_branch || 'main') : null;
+  const target = deploy && deploy !== work ? `${work} → ${deploy}` : work;
+  let text: string; let action: ReactNode = null;
+  if (!idle) text = `${memberName(thread.pending?.member_id ?? thread.member_id)} 가 일하는 중입니다. 기다리거나 다음 요청을 적어 두세요.`;
+  else if (dirty) { text = `앱(터미널)에서 고친 파일 ${sync!.dirty_paths.length}개가 아직 저장되지 않았습니다.`; action = <button type="button" className="btn small primary" disabled={busy} onClick={() => void act(() => requestCheckpoint(thread.thread_id, thread.member_id), '저장을 요청했습니다.')}>저장하기</button>; }
+  else if (!cps.length) text = '아직 고친 파일이 없습니다. 묻거나 고칠 것을 적어 보내세요.';
+  else if (published) text = `반영 완료 (${thread.last_publish?.commit?.slice(0, 7) ?? ''}). 사이트에서 실제로 바뀌었는지 한 번 확인해 주세요.`;
+  else {
+    const rv = cur ? `검토: ${memberName(cur.reviewer_id)} · ${VERDICT_LABEL[cur.verdict]}` : thread.auto_review_member_id ? '검토 대기' : '검토 없음';
+    text = `고친 버전 ${head?.slice(0, 7)} 저장됨 · ${rv}`;
+    if (project?.repo_reference) action = <button type="button" className="btn small danger" disabled={busy} onClick={() => { if (window.confirm(`이 버전을 ${project.repo_reference} (${target}) 에 반영할까요? 사이트에 적용됩니다.${cur?.verdict === 'pass' ? '' : '\n(아직 검토를 통과하지 않은 버전입니다.)'}`)) void act(() => requestPublish(thread.thread_id, thread.member_id), '반영을 요청했습니다.'); }}>반영하기</button>;
+  }
+  return <div className="quickbar row wrap"><span>{text}</span><span className="spacer" />{action}</div>;
 }
 
 function MessageList({ thread, messages, loaded, hasMore, legacy, loadMore, memberName, headSha }: { thread: Thread | null; messages: ChatMessage[]; loaded: boolean; hasMore: boolean; legacy: boolean; loadMore(): void; memberName: NameFn; headSha: string | null }) {
@@ -274,7 +284,7 @@ function PolicyLine({ device }: { device?: RunnerDevice }) {
   return <p className="meta">심부름꾼 정책 rev {p.revision}: 논의 모드는 읽기 도구만({c?.discuss.length}개), 실행 모드는 파일 수정·검사 명령({c?.exec.length}개 규칙, {c?.enforced_by}). 커밋·push·가지 바꾸기는 AI 가 못 합니다. <a href={href('/settings/policies')}>전체 보기</a></p>;
 }
 
-function ContextPanel({ thread, project, device, memberName, busy, act, now }: { thread: Thread; project?: Project; device?: RunnerDevice; memberName: NameFn; busy: boolean; act: Act; now: number }) {
+function ContextPanel({ thread, project, device, memberName, busy, act, now, reviewers }: { thread: Thread; project?: Project; device?: RunnerDevice; memberName: NameFn; busy: boolean; act: Act; now: number; reviewers: Array<{ id: string; name: string }> }) {
   const sync = thread.sync;
   const cps = thread.checkpoints ?? [];
   const reviews = thread.reviews ?? [];
@@ -329,6 +339,13 @@ function ContextPanel({ thread, project, device, memberName, busy, act, now }: {
       )}
 
       <h3>검토 ({reviews.length})</h3>
+      <label className="meta row wrap">고친 뒤 자동 검토
+        <select value={thread.auto_review_member_id ?? ''} onChange={e => void act(() => setAutoReview(thread.thread_id, e.target.value || null), '자동 검토 설정을 바꿨습니다.')} aria-label="자동 검토 팀원">
+          <option value="">끄기</option>
+          {reviewers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </label>
+      {idle && head && <div className="row wrap">{reviewers.map(m => <button key={m.id} type="button" className="btn small" disabled={busy} onClick={() => void act(() => requestReview(thread.thread_id, m.id, head, lastBase(thread)), `${m.name}에게 검토를 요청했습니다.`)}>{m.name}에게 지금 검토</button>)}</div>}
       {reviews.length === 0 ? <p className="meta">없음 · 자동 검토를 켜거나 '검토 요청'을 누르세요. 보완은 최대 {MAX_FIX_ROUNDS}회, 그 뒤엔 소유자 판단.</p> : (
         <ul className="list small">{reviews.slice(-4).reverse().map(r => <li key={r.review_id}><ReviewRow r={r} head={head} memberName={memberName} /></li>)}</ul>
       )}
@@ -346,6 +363,8 @@ function ContextPanel({ thread, project, device, memberName, busy, act, now }: {
         : rm.parse_status !== 'parsed' ? <p className="meta">{rm.parse_status === 'missing' ? rm.error : '구조를 읽지 못해 원문만 보관'} · <a href={href(`/projects/${project.project_id}`)}>원문 보기</a></p>
         : <p className="meta">{rm.done_count ?? 0}/{rm.item_count ?? 0} 항목 완료 표시 · 현재 단계: {currentSection(rm.sections)} · <a href={href(`/projects/${project.project_id}`)}>전체 보기</a></p>}
       {!device && <p className="meta">실행 PC 미연결 — 위 상태는 마지막 보고 기준입니다.</p>}
+      <PolicyLine device={device} />
+      <p className="meta"><a href={href(`/tasks/${thread.thread_id}`)}>작업 카드 보기</a></p>
     </aside>
   );
 }

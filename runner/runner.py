@@ -43,7 +43,7 @@ RUNS_DIR = BASE / "runs"
 PROJECTS_DIR = BASE / "projects"
 WORKTREES_DIR = BASE / "worktrees"
 ACTIVE_RUN = {"queued", "leased", "starting", "running", "waiting_input", "stopping"}
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 
 
 def now_iso() -> str:
@@ -205,7 +205,12 @@ class Ledger:
     def queued_threads(self) -> list:
         col = self.ref.collection("threads")
         try:
-            docs = list(col.where("status", "==", "queued").limit(10).stream())
+            try:
+                from google.cloud.firestore_v1.base_query import FieldFilter
+                q = col.where(filter=FieldFilter("status", "==", "queued"))
+            except Exception:  # noqa: BLE001 — 오래된 라이브러리
+                q = col.where("status", "==", "queued")
+            docs = list(q.limit(10).stream())
         except Exception:  # noqa: BLE001 — 색인 문제 등
             docs = [d for d in col.limit(100).stream() if (d.to_dict() or {}).get("status") == "queued"]
         out = [d.to_dict() for d in docs]
@@ -997,6 +1002,23 @@ class Runner:
             lines.append(f"[{who}] {str(m.get('text', ''))[:1500]}")
         return "\n".join(lines)
 
+    def _others_since(self, t: dict, member_id: str, per_msg: int = 8000, total: int = 30000) -> str:
+        """세션 이어가기 때: 이 팀원이 마지막으로 답한 뒤 다른 팀원이 낸 결과를 전달한다.
+        (예: Codex·Gemini 가 낸 교정 목록을 Claude 가 이어서 합칠 수 있게. 사람이 복사해 붙일 필요 없음)"""
+        msgs = self.ledger.thread_messages(t["thread_id"], 80) if int(t.get("schema_version", 1)) >= 2 else t.get("messages", [])
+        last_mine = max((i for i, m in enumerate(msgs) if m.get("member_id") == member_id and m.get("kind") in ("result", "review")), default=-1)
+        picked = [m for m in msgs[last_mine + 1:] if m.get("role") == "member" and m.get("member_id") != member_id and m.get("kind") in ("result", "review")]
+        if not picked:
+            return ""
+        out, used = ["[당신이 마지막으로 답한 뒤 다른 팀원이 이 대화방에 낸 결과]"], 0
+        for m in picked:
+            body = str(m.get("text", ""))[:per_msg]
+            if used + len(body) > total:
+                out.append("…(이후 결과는 길어서 생략. 필요하면 소유자에게 요청)"); break
+            out.append(f"--- {m.get('member_id')} ({m.get('kind')}, {m.get('at', '')[:16]}) ---\n{body}")
+            used += len(body)
+        return "\n".join(out)
+
     def _git_diff_text(self, pdir: Path, base: str | None = None, limit=30000) -> str:
         if not (pdir / ".git").exists():
             return "(git 저장소 아님)"
@@ -1159,7 +1181,8 @@ class Runner:
                       f"{self._git_diff_text(review_copy, pend.get('base_sha')) if pend.get('base_sha') else self._git_diff_text(review_copy, None)}\n"
                       + v2.review_instructions(review_target, review_id))
         elif resume:
-            prompt = (capsule + "\n\n" if capsule else "") + (owner_text or "(지시 없음)")
+            others = self._others_since(t, member_id)
+            prompt = (capsule + "\n\n" if capsule else "") + (others + "\n\n" if others else "") + (owner_text or "(지시 없음)")
         else:
             prior = self._transcript(t, self.MAX_TRANSCRIPT)
             prompt = header + (f"\n[지금까지의 대화]\n{prior}\n" if prior else "") + (f"\n{v2.context_capsule(t, 0, proj)}\n" if ctx.get("version") else "") + f"\n[새 지시]\n{owner_text or '(지시 없음)'}\n"

@@ -202,3 +202,14 @@ form.stack textarea { min-height: 80px; }
 .nameplate .np-bubble { margin-top: 3px; padding: 3px 6px; border-radius: 8px; background: #fff; border: 1px solid var(--line); font-size: .72rem; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nameplate .np-bubble.question { border-color: var(--attention); background: #fff7e6; }
 .nameplate .np-bubble.error { border-color: var(--error); background: #f8e5e5; }
+
+/* ---- 단순화 ---- */
+.quickbar { background: var(--surface-2, #f6f1e7); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 6px 0; font-size: .92rem; }
+details.more > summary { cursor: pointer; font-weight: 600; color: var(--wood); padding: 4px 0; }
+details.more[open] > summary { margin-bottom: 8px; }
+.nav-more > summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: 8px 12px 4px; list-style: none; }
+.nav-more > summary::before { content: '▸ '; } .nav-more[open] > summary::before { content: '▾ '; }
+.subtabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.subtabs a { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: inherit; font-size: .9rem; }
+.subtabs a.on { background: var(--wood, #7a5a3a); color: #fff; border-color: transparent; }
+.source-more > summary { cursor: pointer; list-style: none; margin: -4px 0 6px; }

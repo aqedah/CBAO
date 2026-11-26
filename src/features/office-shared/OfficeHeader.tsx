@@ -6,6 +6,7 @@ import { useProjectFilter } from './useOfficeSnapshot';
 /** 대시보드 | 픽셀 사무실 전환, 프로젝트 필터, 새 지시, 상태 신선도. 두 보기에서 공유. */
 export function OfficeHeader({ view }: { view: 'dashboard' | 'room' }) {
   const ws = useStoreState(s => s.workspace);
+  const source = useStoreState(s => s.source);
   const project = useProjectFilter();
   const route = useRoute();
   const setProject = (p: string) => navigate(route.path, { ...Object.fromEntries(route.query.entries()), project: p || null });
@@ -25,9 +26,11 @@ export function OfficeHeader({ view }: { view: 'dashboard' | 'room' }) {
           </select>
         </label>
         <span className="spacer" />
-        <a className="btn primary" href={href('/tasks/new', { project })}>+ 새 지시</a>
+        {source === 'firebase'
+          ? <a className="btn primary" href={href('/chat', { project })}>+ 새 대화</a>
+          : <a className="btn primary" href={href('/tasks/new', { project })}>+ 새 지시</a>}
       </div>
-      <SourceLine />
+      <details className="source-more"><summary className="meta">연결 상태</summary><SourceLine /></details>
     </header>
   );
 }

@@ -107,13 +107,13 @@ async function threadRef(threadId: string) {
   return { f, db, ref: f.doc(db, 'workspaces', uid(), 'threads', threadId) };
 }
 
-export async function createThread(projectId: string, memberId: string, title: string): Promise<string> {
+export async function createThread(projectId: string, memberId: string, title: string, autoReviewerId: string | null = null): Promise<string> {
   const { f, ref } = await threadRef(newId('chat'));
   const id = ref.id;
   const t: Thread = {
     thread_id: id, project_id: projectId, title: title.trim().slice(0, 120) || '새 대화', created_at: nowIso(), updated_at: nowIso(), schema_version: 2,
     member_id: memberId, status: 'idle', pending: null, sessions: {}, messages: [], message_count: 0, last_message: null, next_messages: [],
-    auto_review_member_id: null, auto_review_done: false, fix_rounds: 0, needs_owner: null, checkpoints: [], reviews: [], sync: null,
+    auto_review_member_id: autoReviewerId, auto_review_done: false, fix_rounds: 0, needs_owner: null, checkpoints: [], reviews: [], sync: null,
     context: { version: 0, decisions: [], open_questions: [], delivered: {} }, last_publish: null, publish_count: 0,
   };
   await f.setDoc(ref, clean(t));

@@ -56,7 +56,8 @@ export function DashboardPage() {
       )}
       {source === 'firebase' && (
         <section className="card" aria-labelledby="h-continue">
-          <h2 id="h-continue">이어서 하기</h2>
+          <div className="row"><h2 id="h-continue">이어서 하기</h2><span className="spacer" /><a className="btn primary" href={href('/chat')}>+ 새 대화</a></div>
+          {attention.length === 0 && <p className="meta">지금 나를 기다리는 일은 없습니다.</p>}
           {recentThreads.length === 0 ? <p className="empty">최근 대화가 없습니다. <a href={href('/chat')}>새 대화</a></p> : (
             <ul className="list">
               {recentThreads.map(t => {
@@ -77,6 +78,30 @@ export function DashboardPage() {
           )}
         </section>
       )}
+      {decisions.length > 0 && (
+        <section className="card" aria-labelledby="h-decisions">
+        <h2 id="h-decisions">내 결정이 필요한 일 {decisions.length > 0 && <Badge tone="count">{decisions.length}</Badge>}</h2>
+        {decisions.length === 0 ? <p className="empty">지금 결정할 일이 없습니다.</p> : (
+          <ul className="list">
+            {decisions.map(a => {
+              const task = ws.tasks.find(t => t.task_id === a.task_id);
+              return (
+                <li key={a.approval_id}>
+                  <div className="row"><strong>{a.project_id}</strong> / {task?.title ?? a.task_id} <Badge tone="attention">{a.kind === 'result' ? '결과 승인' : a.kind === 'judgment' ? '내용 판단' : '범위·권한'}</Badge></div>
+                  <div className="meta">{a.summary} · 요청 {formatTime(a.requested_at)}</div>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <a className="btn small" href={href('/approvals')}>근거·대안 보기</a>
+                    {task && <a className="btn small" href={href(`/tasks/${task.task_id}`)}>작업 열기</a>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      )}
+      <details className="card more">
+        <summary>사무실 현황 자세히 (로드맵 · 연결 · 팀원 · 진행 작업 · 최근 결과)</summary>
       {roadmaps.length > 0 && (
         <section className="card" aria-labelledby="h-roadmap">
           <h2 id="h-roadmap">프로젝트 로드맵</h2>
@@ -99,27 +124,6 @@ export function DashboardPage() {
           </p>
         ) : <p className="empty">등록된 실행 PC가 없습니다. 관리형 실행은 <a href={href('/settings/connections')}>연결 설정</a>에서 PC와 도구를 연결한 뒤 가능합니다.</p>}
       </div>
-
-      <section className="card" aria-labelledby="h-decisions">
-        <h2 id="h-decisions">내 결정이 필요한 일 {decisions.length > 0 && <Badge tone="count">{decisions.length}</Badge>}</h2>
-        {decisions.length === 0 ? <p className="empty">지금 결정할 일이 없습니다.</p> : (
-          <ul className="list">
-            {decisions.map(a => {
-              const task = ws.tasks.find(t => t.task_id === a.task_id);
-              return (
-                <li key={a.approval_id}>
-                  <div className="row"><strong>{a.project_id}</strong> / {task?.title ?? a.task_id} <Badge tone="attention">{a.kind === 'result' ? '결과 승인' : a.kind === 'judgment' ? '내용 판단' : '범위·권한'}</Badge></div>
-                  <div className="meta">{a.summary} · 요청 {formatTime(a.requested_at)}</div>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <a className="btn small" href={href('/approvals')}>근거·대안 보기</a>
-                    {task && <a className="btn small" href={href(`/tasks/${task.task_id}`)}>작업 열기</a>}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
 
       <section className="card" aria-labelledby="h-members">
         <h2 id="h-members">팀원 자리</h2>
@@ -171,6 +175,7 @@ export function DashboardPage() {
           <p style={{ marginTop: 8 }}><a href={href('/records')}>기록·자료 →</a></p>
         </section>
       </div>
+      </details>
     </>
   );
 }

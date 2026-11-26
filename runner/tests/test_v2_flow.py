@@ -301,6 +301,17 @@ def main():
     rm2 = m.v2.parse_roadmap("그냥 글. 구조 없음.", "x.md", "abc")
     check("ROADMAP-02 구조를 못 읽으면 raw_only 로 원문 유지", rm2["parse_status"] == "raw_only" and rm2["raw_head"].startswith("그냥 글") and rm2["sections"] == [])
 
+    # 세션 이어가기 때 다른 팀원 결과 전달 (교정: Codex·Gemini 목록 → Claude 합치기)
+    r.ledger.threads["chat-x"] = {"thread_id": "chat-x", "schema_version": 2}
+    r.ledger.msgs["chat-x"] = {
+        "a": {"message_id": "a", "seq": 1, "role": "member", "member_id": "m-claude", "kind": "result", "text": "이전 답"},
+        "b": {"message_id": "b", "seq": 2, "role": "member", "member_id": "m-codex", "kind": "result", "text": "GPT 교정 목록 1. 죽임 당하다"},
+        "c": {"message_id": "c", "seq": 3, "role": "member", "member_id": "m-gemini", "kind": "result", "text": "Gemini 교정 목록 1. 표기 통일"},
+        "d": {"message_id": "d", "seq": 4, "role": "owner", "member_id": None, "kind": "chat", "text": "두 목록을 맞대어 줘"}}
+    o = r._others_since(r.ledger.threads["chat-x"], "m-claude")
+    check("이어가기 때 다른 팀원(Codex·Gemini) 결과가 자동 전달됨 (복사·붙여넣기 불필요)", "GPT 교정 목록" in o and "Gemini 교정 목록" in o and "이전 답" not in o)
+    check("자기 결과 뒤에 새 결과가 없으면 아무것도 붙이지 않음", r._others_since({"thread_id": "chat-x", "schema_version": 2}, "m-gemini") == "")
+
     # 정책 데이터 = 실제 허용 목록
     check("정책 화면 데이터와 실제 --allowedTools 가 같은 출처", m.v2.claude_allowed("exec") == ",".join(m.v2.POLICY["tools"]["claude"]["exec"]))
     # 보호 경로

@@ -78,21 +78,28 @@ export default function App() {
     <div className="app">
       <nav className="app-nav" aria-label="주 메뉴">
         <div className="brand">바이브코딩인력사무소</div>
-        <NavLink to="/office" current={is('/office')}>사무실</NavLink>
-        <NavLink to="/chat" current={is('/chat')} badge={attention.length}>대화</NavLink>
+        <NavLink to="/office" current={is('/office')} badge={attention.length + pending}>홈</NavLink>
+        <NavLink to="/chat" current={is('/chat')}>대화</NavLink>
         <NavLink to="/projects" current={is('/projects')}>프로젝트</NavLink>
-        <NavLink to="/tasks" current={is('/tasks')}>작업함</NavLink>
-        <NavLink to="/approvals" current={is('/approvals')} badge={pending}>승인함</NavLink>
-        <NavLink to="/records" current={is('/records')}>기록·자료</NavLink>
-        <div className="nav-group">설정</div>
-        <NavLink to="/settings/connections" current={is('/settings/connections')}>연결</NavLink>
-        <NavLink to="/settings/team" current={is('/settings/team')}>팀원·자리</NavLink>
-        <NavLink to="/settings/policies" current={is('/settings/policies')}>정책</NavLink>
+        <NavLink to="/settings/connections" current={is('/settings')}>설정</NavLink>
+        <details className="nav-more" open={is('/tasks') || is('/approvals') || is('/records')}>
+          <summary>보관함</summary>
+          <NavLink to="/tasks" current={is('/tasks')}>작업 카드</NavLink>
+          <NavLink to="/approvals" current={is('/approvals')} badge={pending}>승인함</NavLink>
+          <NavLink to="/records" current={is('/records')}>기록·자료</NavLink>
+        </details>
       </nav>
       <main className="app-main">
         <DemoBanner />
         <AuthGate />
         {status === 'loading' && !ws && <p className="empty" role="status">데이터 불러오는 중…</p>}
+        {path.startsWith('/settings') && (
+          <div className="subtabs" role="tablist" aria-label="설정">
+            <a href={href('/settings/connections')} className={path === '/settings/connections' ? 'on' : ''}>연결</a>
+            <a href={href('/settings/team')} className={path === '/settings/team' ? 'on' : ''}>팀원·자리</a>
+            <a href={href('/settings/policies')} className={path === '/settings/policies' ? 'on' : ''}>정책·알림</a>
+          </div>
+        )}
         <ErrorBoundary resetKey={route.hash}>{page}</ErrorBoundary>
       </main>
     </div>
