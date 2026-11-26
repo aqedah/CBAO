@@ -264,6 +264,20 @@ def main():
     check("검토 JSON 의 target_sha 가 다르면 error", t["reviews"][-1]["verdict"] == "error" and "불일치" in (t["reviews"][-1].get("error") or ""))
     del os.environ["FAKE_REVIEW_SHA"]
 
+    # 원본 가지(source)에 다른 세션이 새 파일을 올린 경우 → 다음 턴 전에 대화방 폴더가 받아야 함
+    other = tmp / "other"; subprocess.run(["git", "clone", "-q", "-b", "source", str(remote), str(other)], check=True, capture_output=True)
+    git(other, "config", "user.email", "o@o"); git(other, "config", "user.name", "o")
+    (other / "docs").mkdir(exist_ok=True); (other / "docs" / "교정.md").write_text("교정 자료\n", encoding="utf-8")
+    git(other, "add", "-A"); git(other, "commit", "-qm", "교정 자료 추가"); git(other, "push", "-q", "origin", "source")
+    r.ledger.thread_mutate(tid, lambda th: (th.update({"auto_review_member_id": None}), True)[-1])
+    send(r, tid, "새 자료 확인", mode="discuss"); run_until_idle(r, tid)
+    t = r.ledger.thread_read(tid)
+    check("다른 세션이 source 에 올린 새 파일을 다음 턴 전에 받음 (대화방 폴더가 오래된 채로 남지 않음)", (wt / "docs" / "교정.md").exists() and t["checkpoints"][-1]["origin"] == "base", str([k for k in kinds(r, tid)[-4:]]))
+    r.ledger.msgs[tid]["long"] = {"message_id": "long", "seq": 9999, "role": "member", "member_id": "m-codex", "kind": "result", "text": "G1 " + "가" * 5000 + " G8 끝"}
+    tr = r._transcript({"thread_id": tid, "schema_version": 2}, 40)
+    check("새 세션에 넘기는 대화가 1500자에서 잘리지 않음 (5000자 검수 목록이 끝까지 전달)", "G8 끝" in tr)
+    del r.ledger.msgs[tid]["long"]
+
     # 실행 중 받은 다음 요청 (CHAT-02): next_messages 가 실행 뒤 이어서 시작
     def q_next(th):
         th["message_count"] += 1

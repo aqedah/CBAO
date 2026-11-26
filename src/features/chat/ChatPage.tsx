@@ -153,7 +153,7 @@ export function ChatPage({ threadId }: { threadId: string | null }) {
           <textarea value={text} onChange={e => { setText(e.target.value); const el = e.target; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.6))}px`; }} onKeyDown={onKey} rows={8}
             placeholder={thread ? (sendMode === 'discuss' ? `${memberName(memberId)}에게 물어보기… (Enter 전송 · Shift+Enter 줄바꿈)` : `${memberName(memberId)}에게 고칠 것 지시… (Enter 전송)`) : '첫 메시지를 적으세요. 예: 지도에 니느웨가 왜 뜨는지 원인을 찾아 설명해 줘'} />
           <div className="row wrap">
-            <button className="btn primary" type="submit" disabled={busy || !text.trim() || !memberId || !projectId}>{running ? '다음 요청으로 저장' : sendMode === 'discuss' ? '보내기 (물어보기)' : '보내기 (고쳐 주기)'}</button>
+            <button className="btn primary" type="submit" disabled={busy || !text.trim() || !memberId || !projectId}>{running ? `${memberName(memberId)}에게 다음 요청으로 저장` : `${memberName(memberId)}에게 보내기 · ${sendMode === 'discuss' ? '물어보기' : '고쳐 주기'}`}</button>
             {!projectId && <span className="dim-note">먼저 프로젝트를 고르세요</span>}
             {projectId && !memberId && <span className="dim-note">PC에 연결된 팀원이 없습니다 (심부름꾼 확인)</span>}
           </div>
@@ -392,7 +392,7 @@ function CheckpointRow({ c, head, threadId }: { c: Checkpoint; head: string | nu
   };
   return (
     <>
-      <div className="row wrap"><code>{c.candidate_sha.slice(0, 10)}</code> <Badge tone={c.origin === 'app' ? 'attention' : 'muted'}>{c.origin === 'app' ? '앱에서 저장' : '오피스'}</Badge> {c.candidate_sha === head && <Badge tone="active">현재</Badge>} <span className="meta">{c.remote_sync_status === 'pushed' ? '공유됨' : '이 PC 만'} · {formatTime(c.at)}</span> <button type="button" className="btn small" onClick={() => void open()}>{diff && diff !== 'missing' && diff !== 'loading' ? '닫기' : '변경 보기'}</button></div>
+      <div className="row wrap"><code>{c.candidate_sha.slice(0, 10)}</code> <Badge tone={c.origin === 'app' ? 'attention' : 'muted'}>{c.origin === 'app' ? '앱에서 저장' : (c.origin as string) === 'base' ? '원본에서 받음' : '오피스'}</Badge> {c.candidate_sha === head && <Badge tone="active">현재</Badge>} <span className="meta">{c.remote_sync_status === 'pushed' ? '공유됨' : '이 PC 만'} · {formatTime(c.at)}</span> <button type="button" className="btn small" onClick={() => void open()}>{diff && diff !== 'missing' && diff !== 'loading' ? '닫기' : '변경 보기'}</button></div>
       <div className="meta">{c.changed_paths.slice(0, 4).join(', ')}{c.changed_paths.length > 4 ? ` 외 ${c.changed_paths.length - 4}` : ''}{c.note ? ` · ${c.note}` : ''}</div>
       {diff === 'loading' && <div className="meta">불러오는 중…</div>}
       {diff === 'missing' && <div className="meta">변경 내용이 저장되지 않은 체크포인트입니다 (심부름꾼 0.8.1 이전).</div>}

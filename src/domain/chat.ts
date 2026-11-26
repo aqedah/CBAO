@@ -53,7 +53,7 @@ export interface Review {
 }
 export interface Checkpoint {
   checkpoint_id: string; branch: string; base_sha: string | null; candidate_sha: string; changed_paths: string[];
-  origin: 'office' | 'app'; run_id?: string | null; at: string; remote_sync_status: 'local_only' | 'pushed'; note?: string; context_version?: number; stat?: string;
+  origin: 'office' | 'app' | 'base'; run_id?: string | null; at: string; remote_sync_status: 'local_only' | 'pushed'; note?: string; context_version?: number; stat?: string;
 }
 export interface CheckpointDiff { sha: string; base_sha: string | null; stat: string; diff: string; truncated: boolean; at: string; origin: string }
 export interface SyncState {

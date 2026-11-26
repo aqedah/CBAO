@@ -135,14 +135,43 @@ class Worktree:
         if code == 0:
             code, out = self.git(self.project_dir, "worktree", "add", str(self.path), self.branch)
         else:
+            # 반드시 '원격의 최신' 작업 가지에서 만든다 (로컬 가지는 오래됐을 수 있음)
             self.git(self.project_dir, "fetch", "origin", self.work_branch, timeout=300)
-            code, out = self.git(self.project_dir, "worktree", "add", "-b", self.branch, str(self.path), self.work_branch)
+            code, out = self.git(self.project_dir, "worktree", "add", "-b", self.branch, str(self.path), f"origin/{self.work_branch}")
             if code != 0:
-                code, out = self.git(self.project_dir, "worktree", "add", "-b", self.branch, str(self.path), f"origin/{self.work_branch}")
+                code, out = self.git(self.project_dir, "worktree", "add", "-b", self.branch, str(self.path), self.work_branch)
         if code != 0:
             return False, f"작업 폴더 생성 실패: {out[-300:]}"
         self.git(self.path, "config", "core.autocrlf", "true")
         return True, f"대화방 작업 폴더를 만들었습니다: {self.path} (가지 {self.branch}, 바탕 {self.work_branch})"
+
+    def sync_base(self) -> tuple[str, str | None, str | None]:
+        """턴 시작 전에 원본 작업 가지(예: source)의 새 변경을 대화방 가지로 받는다.
+        (상태, 이전 HEAD, 새 HEAD). 상태: same | fast_forward | merged | skipped_dirty | conflict | fetch_failed.
+        대화방이 만든 체크포인트는 그대로 두고 그 위에 합친다. 충돌이면 되돌리고 알린다 (강제하지 않음)."""
+        code, _ = self.git(self.path, "fetch", "origin", self.work_branch, timeout=300)
+        if code != 0:
+            return "fetch_failed", None, None
+        up = f"origin/{self.work_branch}"
+        old = self.head()
+        code, _ = self.git(self.path, "merge-base", "--is-ancestor", up, "HEAD")
+        if code == 0:
+            return "same", old, old
+        if self.dirty_paths() or self._raw_dirty():
+            return "skipped_dirty", old, old
+        code, _ = self.git(self.path, "merge-base", "--is-ancestor", "HEAD", up)
+        if code == 0:
+            code, out = self.git(self.path, "merge", "--ff-only", up)
+            return ("fast_forward" if code == 0 else "conflict"), old, self.head()
+        code, out = self.git(self.path, "merge", "--no-edit", "-m", f"원본 {self.work_branch} 의 새 변경 받기", up)
+        if code != 0:
+            self.git(self.path, "merge", "--abort")
+            return "conflict", old, old
+        return "merged", old, self.head()
+
+    def _raw_dirty(self) -> bool:
+        code, out = self.git(self.path, "status", "--porcelain", "--untracked-files=no")
+        return code == 0 and bool(out.strip())
 
     def head(self) -> str | None:
         code, out = self.git(self.path, "rev-parse", "HEAD")

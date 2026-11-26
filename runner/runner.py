@@ -43,7 +43,7 @@ RUNS_DIR = BASE / "runs"
 PROJECTS_DIR = BASE / "projects"
 WORKTREES_DIR = BASE / "worktrees"
 ACTIVE_RUN = {"queued", "leased", "starting", "running", "waiting_input", "stopping"}
-VERSION = "0.8.4"
+VERSION = "0.8.5"
 
 
 def now_iso() -> str:
@@ -994,15 +994,23 @@ class Runner:
         if len(msgs) > 300:
             del msgs[:len(msgs) - 300]
 
-    def _transcript(self, t: dict, limit: int) -> str:
+    def _transcript(self, t: dict, limit: int, budget: int = 80000) -> str:
+        """새 세션에 넘길 대화. 최근 것부터 담고, 한 메시지는 최대 2만 자(검수 목록이 잘리지 않게), 전체 8만 자."""
         msgs = self.ledger.thread_messages(t["thread_id"], limit * 3) if int(t.get("schema_version", 1)) >= 2 else t.get("messages", [])
-        lines = []
-        for m in [m for m in msgs if m.get("kind") in ("chat", "result", "review", "question")][-limit:]:
+        picked = [m for m in msgs if m.get("kind") in ("chat", "result", "review", "question")][-limit:]
+        lines: list = []; used = 0
+        for m in reversed(picked):
             who = "소유자" if m.get("role") == "owner" else (m.get("member_id") or "사무실")
-            lines.append(f"[{who}] {str(m.get('text', ''))[:1500]}")
-        return "\n".join(lines)
+            body = str(m.get("text", ""))
+            cap = 20000 if m.get("role") == "member" else 8000
+            if len(body) > cap:
+                body = body[:cap] + f"\n…(이 메시지는 {len(body)}자 중 {cap}자까지만)"
+            if used + len(body) > budget:
+                lines.append("[…더 이전 대화는 길어서 생략]"); break
+            lines.append(f"[{who}] {body}"); used += len(body)
+        return "\n".join(reversed(lines))
 
-    def _others_since(self, t: dict, member_id: str, per_msg: int = 8000, total: int = 30000) -> str:
+    def _others_since(self, t: dict, member_id: str, per_msg: int = 20000, total: int = 60000) -> str:
         """세션 이어가기 때: 이 팀원이 마지막으로 답한 뒤 다른 팀원이 낸 결과를 전달한다.
         (예: Codex·Gemini 가 낸 교정 목록을 Claude 가 이어서 합칠 수 있게. 사람이 복사해 붙일 필요 없음)"""
         msgs = self.ledger.thread_messages(t["thread_id"], 80) if int(t.get("schema_version", 1)) >= 2 else t.get("messages", [])
@@ -1112,6 +1120,22 @@ class Runner:
             cwd = pdir; base_sha = None
         else:
             cwd = wt.path
+            if mode in ("chat", "discuss"):
+                st, old, new = wt.sync_base()
+                msg = {"fast_forward": f"원본 가지 {wt.work_branch} 의 새 변경을 받았습니다 ({(old or '')[:7]} → {(new or '')[:7]}).",
+                       "merged": f"원본 가지 {wt.work_branch} 의 새 변경을 이 대화방 작업에 합쳤습니다 ({(new or '')[:7]}).",
+                       "skipped_dirty": f"원본 가지 {wt.work_branch} 에 새 변경이 있지만, 이 폴더에 저장 안 된 수정이 있어 받지 않았습니다. 먼저 '저장하기'를 누르세요.",
+                       "conflict": f"원본 가지 {wt.work_branch} 의 새 변경이 이 대화방의 수정과 겹쳐 자동으로 합치지 못했습니다. 오래된 파일로 작업할 수 있으니 주의하세요.",
+                       "fetch_failed": "GitHub 에서 최신 원본을 가져오지 못했습니다(인터넷·로그인 확인). 마지막으로 받은 파일로 진행합니다."}.get(st)
+                if msg:
+                    notes.append(msg)
+                if st in ("fast_forward", "merged") and new and new != old:
+                    paths = wt.changed_between(old, new) if old else []
+                    def base_fn(th: dict, old=old, new=new, paths=paths) -> bool:
+                        cp = self._add_checkpoint(th, wt, old, new, paths, "base", None, f"원본 {wt.work_branch} 에서 받음")
+                        cp["origin"] = "base"
+                        return True
+                    self.ledger.thread_mutate(thread_id, base_fn)
             base_sha = wt.head()
         review_target = None; review_copy = None; review_id = None
         pre_dirty: list = []

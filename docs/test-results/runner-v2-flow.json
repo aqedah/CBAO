@@ -1,5 +1,5 @@
 {
- "ran_at": "2026-11-26T21:20:04",
+ "ran_at": "2026-11-27T00:10:54",
  "platform": "linux",
  "results": [
   {
@@ -50,7 +50,7 @@
   {
    "name": "SYNC-03 앱의 미커밋 변경을 dirty 로 표시, 덮어쓰지 않음",
    "pass": true,
-   "detail": "{'branch': 'office/chat-1', 'head_sha': '00c1768b1a8b208cf7088247ba6a295d7c923bdc', 'dirty_paths': ['hello.txt'], 'checked_at': '2026-11-26T12:20:01.683Z', 'remote': 'unchecked', 'worktree': '/tmp/cbao-v2-7tcybhqo/worktrees/Demo/chat-1', 'app_writing': False}"
+   "detail": "{'branch': 'office/chat-1', 'head_sha': '9f04c58f63444dea9e124b04feeffca6c18df1f3', 'dirty_paths': ['hello.txt'], 'checked_at': '2026-11-26T15:10:51.330Z', 'remote': 'unchecked', 'worktree': '/tmp/cbao-v2-t2vgi_nr/worktrees/Demo/chat-1', 'app_writing': False}"
   },
   {
    "name": "SYNC-04 앱 커밋을 app 체크포인트로 감지",
@@ -60,7 +60,7 @@
   {
    "name": "실행 뒤 자동 검토가 고정 SHA 를 대상으로 큐에 들어감",
    "pass": true,
-   "detail": "[('member', 'result', 'hello.txt 를 만들었습니다.\\n변경한 파일: hello.txt\\n질문: 인사말 언어는 한국어로 할까요?'), ('member', 'question', '인사말 언어는 한국어로 할까요?'), ('system', 'checkpoint', '체크포인트 33586afea5 저장 — 1 파일. 아직 이 PC 에만 있습니다.'), ('system', 'chat', '자동 검토 요청 → m-claude-reviewer (대상 33586afea5, 읽기 전용, 1번째)')]"
+   "detail": "[('member', 'result', 'hello.txt 를 만들었습니다.\\n변경한 파일: hello.txt\\n질문: 인사말 언어는 한국어로 할까요?'), ('member', 'question', '인사말 언어는 한국어로 할까요?'), ('system', 'checkpoint', '체크포인트 e1ea096b63 저장 — 1 파일. 아직 이 PC 에만 있습니다.'), ('system', 'chat', '자동 검토 요청 → m-claude-reviewer (대상 e1ea096b63, 읽기 전용, 1번째)')]"
   },
   {
    "name": "REVIEW-02 '문제 없음' 문자열이 있어도 JSON verdict 로 판정",
@@ -104,6 +104,16 @@
   },
   {
    "name": "검토 JSON 의 target_sha 가 다르면 error",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "다른 세션이 source 에 올린 새 파일을 다음 턴 전에 받음 (대화방 폴더가 오래된 채로 남지 않음)",
+   "pass": true,
+   "detail": "[('system', 'progress', '원본 가지 source 의 새 변경을 이 대화방 작업에 합쳤습니다 (a9e7bce).'), ('system', 'progress', '세션 밖 맥락(버전 8)을 claude 세션에 전달합니다.'), ('member', 'progress', '(진행 기록 없음)'), ('member', 'result', '알겠습니다. (프롬프트 길이 1295)')]"
+  },
+  {
+   "name": "새 세션에 넘기는 대화가 1500자에서 잘리지 않음 (5000자 검수 목록이 끝까지 전달)",
    "pass": true,
    "detail": ""
   },
